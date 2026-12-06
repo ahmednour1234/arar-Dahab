@@ -109,7 +109,7 @@ class InventoryCount
     }
 
     /** Merge several counts into a new one (all their scans; the originals stay as they are). */
-    public function merge(string $name, array $ids): ?array
+    public function merge(string $name, array $ids, ?string $fileId = null): ?array
     {
         $parts = array_values(array_filter(array_map(fn ($i) => $this->get((string) $i), array_unique($ids)),
             fn ($c) => $c && empty($c['deleted_at'])));
@@ -117,12 +117,20 @@ class InventoryCount
             return null;
         }
         usort($parts, fn ($a, $b) => strcmp($a['created_at'], $b['created_at']));
-        $files = array_values(array_unique(array_map(fn ($c) => (string) ($c['file_id'] ?? ''), $parts)));
+        // compare with ONE shop file: the chosen one, else the file most of the merged counts used
+        if (! $fileId) {
+            $used = array_count_values(array_filter(array_map(fn ($c) => (string) ($c['file_id'] ?? ''), $parts)));
+            arsort($used);
+            $fileId = array_key_first($used);
+        }
+        if ($fileId && ! isset($this->store->sourceFiles()[$fileId])) {
+            $fileId = null;
+        }
         $count = [
             'id' => now()->format('Ymd-His').'-'.bin2hex(random_bytes(3)),
             'name' => trim($name) !== '' ? mb_substr(trim($name), 0, 80) : 'جرد مدمج '.now()->format('Y-m-d'),
             'created_at' => now()->toIso8601String(),
-            'file_id' => count($files) === 1 && $files[0] !== '' ? $files[0] : null,
+            'file_id' => $fileId ?: null,
             'merged_from' => array_map(fn ($c) => ['id' => $c['id'], 'name' => $c['name']], $parts),
             'rows' => array_merge(...array_map(fn ($c) => $c['rows'], $parts)),
         ];

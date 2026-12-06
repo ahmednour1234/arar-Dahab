@@ -211,7 +211,8 @@ class ScannerController extends Controller
     /** Body: {"name", "ids": [countId, ...]} (2 or more). */
     public function mergeCounts(Request $request): JsonResponse
     {
-        $count = $this->counts()->merge((string) $request->input('name', ''), array_map('strval', (array) $request->input('ids', [])));
+        $count = $this->counts()->merge((string) $request->input('name', ''), array_map('strval', (array) $request->input('ids', [])),
+            preg_match('/^[0-9a-f]{12}$/', (string) $request->input('file_id')) ? (string) $request->input('file_id') : null);
         if (! $count) {
             return response()->json(['detail' => 'اختار جردين أو أكتر للدمج'], 422);
         }

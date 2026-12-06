@@ -1215,7 +1215,12 @@
   function syncMerge() {
     const n = document.querySelectorAll(".merge-pick:checked").length;
     $("mergeN").textContent = n;
+    const was = $("mergeBar").hidden;
     $("mergeBar").hidden = n < 2;
+    if (was && n >= 2) {
+      $("mergeFile").innerHTML = '<option value="">الناقص من ملف المحل: تلقائي</option>' +
+        state.files.map((f) => '<option value="' + esc(f.id) + '">الناقص من: ' + esc(f.name) + "</option>").join("");
+    }
   }
   $("countsList").addEventListener("change", (e) => { if (e.target.classList.contains("merge-pick")) syncMerge(); });
   $("mergeBtn").addEventListener("click", async () => {
@@ -1226,7 +1231,7 @@
       const r = await fetch(BASE + "/api/counts/merge", {
         method: "POST",
         headers: { "X-Access-Key": state.key, "Content-Type": "application/json", "Accept": "application/json" },
-        body: JSON.stringify({ name: $("mergeName").value.trim(), ids }),
+        body: JSON.stringify({ name: $("mergeName").value.trim(), ids, file_id: $("mergeFile").value }),
       });
       const b = await r.json().catch(() => ({}));
       if (!r.ok) { toast(b.detail || "تعذر الدمج"); return; }

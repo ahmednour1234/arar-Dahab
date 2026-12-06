@@ -227,6 +227,11 @@ class ScannerTest extends TestCase
         $this->assertSame(1, $m['summary']['scanned_twice']);
         $this->assertCount(2, $m['merged_from']);
         $this->postJson('/api/counts/merge', ['ids' => [$a['id']]], $this->h)->assertStatus(422);
+        // the merged count compares with the chosen shop file only
+        $fid = $this->getJson('/api/files', $this->h)->json('files.0.id');
+        $m2 = $this->postJson('/api/counts/merge', ['ids' => [$a['id'], $b['id']], 'file_id' => $fid], $this->h)->assertOk()->json('count');
+        $this->assertSame($fid, $m2['file_id']);
+        $this->deleteJson('/api/counts/'.$m2['id'], [], $this->h + ['X-Admin-Key' => 'adm'])->assertOk();
         $this->assertCount(3, $this->getJson('/api/counts', $this->h)->json('counts'));
 
         $this->deleteJson('/api/counts/'.$a['id'], [], $this->h + ['X-Admin-Key' => 'adm'])->assertOk();

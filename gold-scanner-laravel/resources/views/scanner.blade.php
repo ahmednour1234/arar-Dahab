@@ -160,6 +160,7 @@
         <div id="countsList" class="list"><p class="muted small">لا توجد جرودات محفوظة</p></div>
         <div class="merge-bar" id="mergeBar" hidden>
           <input id="mergeName" type="text" maxlength="80" dir="auto" placeholder="اسم الجرد المدمج">
+          <select id="mergeFile" class="select" title="الناقص يتحسب من ملف المحل ده بس"></select>
           <button type="button" class="btn gold small-btn" id="mergeBtn">دمج المحدد (<span id="mergeN">0</span>)</button>
         </div>
         <p class="muted small">علّم على جردين أو أكتر عشان تدمجهم في جرد واحد جديد. الجرودات الأصلية مش بتتمسح.</p>
