@@ -240,7 +240,7 @@ class ScannerTest extends TestCase
         $this->get('/api/counts/'.$a['id'].'/excel', $this->h)->assertOk();     // still on disk
         $this->postJson('/api/counts/'.$a['id'].'/restore', [], $this->h + ['X-Admin-Key' => 'adm'])->assertOk();
         $this->assertCount(3, $this->getJson('/api/counts', $this->h)->json('counts'));
-        $this->assertCount(0, $this->getJson('/api/trash', $this->h)->json('counts'));
+        $this->assertCount(1, $this->getJson('/api/trash', $this->h)->json('counts'));   // only m2 left in trash
     }
 
     public function test_csv_utf8_bom_and_windows_1256(): void
