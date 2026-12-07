@@ -1215,7 +1215,7 @@
   });
   async function loadCounts() {
     try {
-      const r = await api("/api/counts");
+      const [r] = await Promise.all([api("/api/counts"), state.files.length ? null : loadFiles()]);
       if (r.status !== 200) return;
       const list = r.body.counts || [];
       $("countsList").innerHTML = list.length ? list.map((c) => {
