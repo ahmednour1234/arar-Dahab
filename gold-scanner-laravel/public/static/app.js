@@ -1225,7 +1225,10 @@
           ((c.merged_from || []).length ? ' <span class="muted small">(مدمج من ' + c.merged_from.map((m) => esc(m.name)).join(" + ") + ")</span>" : "") + "</div>" +
           '<div class="meta">' + esc(isNaN(when) ? "" : when.toLocaleString("ar-SA-u-nu-latn-ca-gregory")) + " • ممسوح " + (s.unique || 0) +
           " • موجود " + (s.found || 0) + " • ناقص " + (s.missing || 0) +
-          ((c.appended || []).length ? " • مضاف لملف " + esc(c.appended[c.appended.length - 1].file) : "") + "</div></div>" +
+          ((c.appended || []).length ? " • مضاف لملف " + esc(c.appended[c.appended.length - 1].file) : "") + "</div>" +
+          '<select class="select count-file" data-count-file="' + esc(c.id) + '"><option value="">مقارنة مع: كل الملفات</option>' +
+          state.files.map((f) => '<option value="' + esc(f.id) + '"' + (f.id === c.file_id ? " selected" : "") + ">مقارنة مع: " + esc(f.name) + "</option>").join("") +
+          "</select></div>" +
           '<div class="acts"><button type="button" class="btn outline small-btn" data-dl-count="' + esc(c.id) + '" data-name="' + esc(c.name) + '">Excel</button>' +
           '<button type="button" class="del-btn" data-del-count="' + esc(c.id) + '" data-name="' + esc(c.name) + '">حذف</button></div></div>';
       }).join("") : '<p class="muted small">لا توجد جرودات محفوظة</p>';
@@ -1243,7 +1246,22 @@
         state.files.map((f) => '<option value="' + esc(f.id) + '">الناقص من: ' + esc(f.name) + "</option>").join("");
     }
   }
-  $("countsList").addEventListener("change", (e) => { if (e.target.classList.contains("merge-pick")) syncMerge(); });
+  $("countsList").addEventListener("change", async (e) => {
+    if (e.target.classList.contains("merge-pick")) { syncMerge(); return; }
+    const sel = e.target.closest("[data-count-file]");
+    if (!sel) return;
+    try {
+      const r = await fetch(BASE + "/api/counts/" + sel.dataset.countFile + "/file", {
+        method: "POST",
+        headers: { "X-Access-Key": state.key, "Content-Type": "application/json", "Accept": "application/json" },
+        body: JSON.stringify({ file_id: sel.value }),
+      });
+      const b = await r.json().catch(() => ({}));
+      if (!r.ok) { toast(b.detail || "تعذر التغيير"); return; }
+      toast("تم — موجود " + b.summary.found + " • ناقص " + b.summary.missing);
+      loadCounts();
+    } catch (_) { toast("تعذر الاتصال بالخادم"); }
+  });
   $("mergeBtn").addEventListener("click", async () => {
     const ids = [...document.querySelectorAll(".merge-pick:checked")].map((x) => x.value);
     if (ids.length < 2) return;

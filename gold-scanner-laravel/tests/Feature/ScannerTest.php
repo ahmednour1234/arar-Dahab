@@ -495,6 +495,28 @@ class ScannerTest extends TestCase
         $this->get('/api/files/'.$fileId.'/download', $this->h + ['X-Admin-Key' => 'adm'])->assertOk();
     }
 
+    public function test_count_compares_with_one_shop_file_only(): void
+    {
+        $this->app->singleton(\App\Services\LiveFeed::class, fn () => new \App\Services\LiveFeed($this->dir.'/live'));
+        $this->app->bind(\App\Services\InventoryCount::class, fn ($app) => new \App\Services\InventoryCount($app->make(InventoryStore::class), $this->dir.'/counts'));
+        $main = $this->getJson('/api/files', $this->h)->json('files.0.id');
+        $this->call('POST', '/api/admin/upload', [], [], [],
+            $this->server(['X-Admin-Key' => 'adm', 'X-Filename' => rawurlencode('نورة.csv')]), "Barcode,Item Name,Weight\nNR-77,خاتم نورة,3\n")->assertOk();
+        foreach (['00123456', 'NR-77'] as $code) {
+            $this->getJson('/api/item/'.$code.'?live=two&device=d', $this->h)->assertOk();   // both found while scanning (all files)
+        }
+        $c = $this->postJson('/api/counts', ['name' => 'خليج', 'channel' => 'two', 'ids' => [1, 2], 'file_id' => $main], $this->h)->json('count');
+        $this->assertSame(1, $c['summary']['found']);       // only the main shop's piece
+        $this->assertSame(1, $c['summary']['not_found']);   // the other shop's piece
+        file_put_contents($f = $this->dir.'/one.xlsx', $this->get('/api/counts/'.$c['id'].'/excel', $this->h)->streamedContent());
+        $q = IOFactory::load($f)->getSheet(0)->getCell('Q3')->getValue();
+        $this->assertStringContainsString('نورة.csv', $q);
+
+        // switch the comparison file of a saved count
+        $s = $this->postJson('/api/counts/'.$c['id'].'/file', ['file_id' => ''], $this->h)->assertOk()->json('summary');
+        $this->assertSame(2, $s['found']);
+    }
+
     public function test_csv_upload(): void
     {
         $csv = "Barcode,Item Name,Price\nCSV-1,قطعة من CSV,99\n";

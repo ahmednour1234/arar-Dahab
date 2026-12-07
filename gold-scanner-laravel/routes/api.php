@@ -19,6 +19,7 @@ Route::middleware('gs:key')->group(function () {
     Route::get('/counts/{id}/with-file/{fileId}', [ScannerController::class, 'countWithFile']);
     Route::post('/counts/{id}/append', [ScannerController::class, 'appendCount'])->middleware('throttle:20,1');
     Route::delete('/counts/{id}', [ScannerController::class, 'deleteCount']);
+    Route::post('/counts/{id}/file', [ScannerController::class, 'setCountFile'])->middleware('throttle:30,1');
     Route::post('/counts/merge', [ScannerController::class, 'mergeCounts'])->middleware('throttle:20,1');
     Route::post('/counts/{id}/restore', [ScannerController::class, 'restoreCount']);
     Route::get('/trash', [ScannerController::class, 'trash']);

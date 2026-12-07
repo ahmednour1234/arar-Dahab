@@ -222,6 +222,15 @@ class ScannerController extends Controller
             'file_id' => $count['file_id'], 'summary' => $count['summary'], 'merged_from' => $count['merged_from']]]);
     }
 
+    /** Body: {"file_id"}: the shop file this count is compared with. */
+    public function setCountFile(Request $request, string $id): JsonResponse
+    {
+        $f = (string) $request->input('file_id', '');
+        $c = $this->counts()->setFile($id, preg_match('/^[0-9a-f]{12}$/', $f) ? $f : null);
+
+        return $c ? response()->json(['ok' => true, 'summary' => $c['summary']]) : response()->json(['detail' => 'الجرد أو الملف غير موجود'], 404);
+    }
+
     /** Soft-deleted counts and files. */
     public function trash(): JsonResponse
     {

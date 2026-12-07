@@ -107,6 +107,20 @@ class InventoryCount
         return $out;
     }
 
+    /** Change the shop file a saved count is compared with (null = all files). */
+    public function setFile(string $id, ?string $fileId): ?array
+    {
+        $c = $this->get($id);
+        if (! $c || ($fileId && ! isset($this->store->sourceFiles()[$fileId]))) {
+            return null;
+        }
+        $c['file_id'] = $fileId ?: null;
+        $c['summary'] = $this->summary($c);
+        file_put_contents($this->dir.'/'.$id.'.json', json_encode($c, JSON_UNESCAPED_UNICODE));
+
+        return $c;
+    }
+
     /** Soft delete: the count is kept and can be restored. */
     public function delete(string $id): bool
     {
@@ -144,6 +158,20 @@ class InventoryCount
             arsort($used);
             $fileId = array_key_first($used);
         }
+        if (! $fileId) {
+            $byName = array_flip(array_map('basename', $this->store->sourceFiles()));
+            $hits = [];
+            foreach ($parts as $c) {
+                foreach ($c['rows'] as $r) {
+                    $n = $r['location']['file'] ?? null;
+                    if ($n && isset($byName[$n])) {
+                        $hits[$byName[$n]] = ($hits[$byName[$n]] ?? 0) + 1;
+                    }
+                }
+            }
+            arsort($hits);
+            $fileId = array_key_first($hits);
+        }
         if ($fileId && ! isset($this->store->sourceFiles()[$fileId])) {
             $fileId = null;
         }
@@ -163,11 +191,45 @@ class InventoryCount
 
     // ---------------------------------------------------------------- analysis
 
+    /**
+     * Scans re-checked against the count's shop file (file_id): a piece found only in another
+     * shop's file is "not in this shop's file", never counted as found here.
+     */
+    private function resolvedRows(array $count): array
+    {
+        $fileId = $count['file_id'] ?? null;
+        if (! $fileId || ! isset($this->store->sourceFiles()[$fileId])) {
+            return $count['rows'];
+        }
+        $recs = $this->store->combined($fileId)['records'];
+        $out = [];
+        foreach ($count['rows'] as $r) {
+            if (in_array($r['status'], [200, 404, 409], true)) {
+                $key = InventoryParser::normalizeKey($r['barcode'] !== '' ? $r['barcode'] : $r['scanned']);
+                $list = $recs[$key] ?? [];
+                if (count($list) === 1) {
+                    $r['status'] = 200;
+                    $r['fields'] = $list[0]['fields'];
+                    $r['location'] = $list[0]['location'];
+                    $r['other_file'] = null;
+                } elseif (count($list) > 1) {
+                    $r['status'] = 409;
+                } else {
+                    $r['other_file'] = $r['status'] === 200 ? ($r['location']['file'] ?? null) : null;
+                    $r['status'] = 404;
+                }
+            }
+            $out[] = $r;
+        }
+
+        return $out;
+    }
+
     /** One row per distinct barcode (first scan), with how many times it was scanned. */
     private function uniqueRows(array $count): array
     {
         $by = [];
-        foreach ($count['rows'] as $r) {
+        foreach ($this->resolvedRows($count) as $r) {
             $k = InventoryParser::normalizeKey($r['barcode'] !== '' ? $r['barcode'] : $r['scanned']);
             if (! isset($by[$k])) {
                 $by[$k] = $r + ['times' => 0];
@@ -183,7 +245,7 @@ class InventoryCount
     public function missing(array $count): array
     {
         $scanned = [];
-        foreach ($count['rows'] as $r) {
+        foreach ($this->resolvedRows($count) as $r) {
             // found (200) or ambiguous duplicate (409): scanned, so not "missing"
             if ($r['status'] === 200 || $r['status'] === 409) {
                 $scanned[InventoryParser::normalizeKey($r['barcode'] !== '' ? $r['barcode'] : $r['scanned'])] = true;
@@ -296,6 +358,9 @@ class InventoryCount
             $result = match ($row['status']) {
                 200 => 'موجودة', 404 => 'غير موجودة في الملف', 409 => 'باركود مكرر في الملف', default => 'خطأ',
             };
+            if (! empty($row['other_file'])) {
+                $result = 'مش من المحل ده (موجودة في '.$row['other_file'].')';
+            }
             $extra = implode(' | ', array_map(fn ($x) => $x['label'].': '.$x['value'], $row['extra']));
             $sh->fromArray([$i + 1, $ts->format('Y-m-d'), $ts->format('H:i:s'), $row['device'], null,
                 $f['item_name'] ?? '', $f['category'] ?? '', $f['karat'] ?? '', null, null, null,
@@ -323,7 +388,7 @@ class InventoryCount
     private function fillSummarySheet(Worksheet $sh, array $count): void
     {
         $sh->setRightToLeft(true);
-        $s = $count['summary'] ?? $this->summary($count);
+        $s = $this->summary($count);
         $lines = [
             ['البيان', 'القيمة'],
             ['اسم الجرد', $count['name']],

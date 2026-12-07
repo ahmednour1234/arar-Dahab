@@ -320,3 +320,5 @@ input[type="radio"], input[type="checkbox"] { width: 20px; height: 20px; padding
 /* ---------- typed values in the scan table ---------- */
 .scan-table input.man { width: 90px; min-width: 70px; padding: 6px 8px; font-size: .85rem; border-radius: 8px; }
 .scan-table input.man.note { width: 140px; }
+
+.count-item .count-file { margin-top: 6px; max-width: 100%; font-size: .82rem; padding: 6px 8px; }
