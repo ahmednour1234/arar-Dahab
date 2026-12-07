@@ -456,6 +456,16 @@ class ScannerTest extends TestCase
         $this->assertSame('00123456', $book->getSheet(0)->getCell('E2')->getValue());
         $this->assertSame(2, $book->getSheet(0)->getCell('R3')->getValue());     // 6280001001 scanned twice
 
+        // values typed during the count: making charge + note (kept even if typed on the 2nd scan of a piece)
+        $cm = $this->postJson('/api/counts', ['name' => 'مصنعية', 'channel' => 'jard', 'ids' => [1, 2, 3],
+            'manual' => ['2' => ['making_charge' => '٥٥'], '3' => ['note' => 'خدش بسيط']]], $this->h)->assertOk()->json('count');
+        file_put_contents($f2 = $this->dir.'/mc.xlsx', $this->get('/api/counts/'.$cm['id'].'/excel', $this->h)->streamedContent());
+        $s0 = IOFactory::load($f2)->getSheet(0);
+        $this->assertSame('ملاحظة الجرد', $s0->getCell('S1')->getValue());
+        $this->assertEquals(55, $s0->getCell('J3')->getValue());
+        $this->assertSame('خدش بسيط', $s0->getCell('S3')->getValue());
+        $this->deleteJson('/api/counts/'.$cm['id'], [], $this->h + ['X-Admin-Key' => 'adm'])->assertOk();
+
         // download a copy of the inventory file + count sheets; the stored file is untouched
         $before = md5_file($this->dir.'/files/inventory.xls');
         $res = $this->get('/api/counts/'.$c['id'].'/with-file/'.$fileId, $this->h)->assertOk();

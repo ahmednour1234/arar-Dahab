@@ -197,7 +197,8 @@ class ScannerController extends Controller
         }
         $fileId = (string) $request->input('file_id', '');
         $fileId = preg_match('/^[0-9a-f]{12}$/', $fileId) && isset($this->store->sourceFiles()[$fileId]) ? $fileId : null;
-        $count = $this->counts()->create((string) $request->input('name', ''), $events, $fileId);
+        $manual = array_slice((array) $request->input('manual', []), 0, 5000, true);
+        $count = $this->counts()->create((string) $request->input('name', ''), $events, $fileId, $manual);
 
         return response()->json(['count' => ['id' => $count['id'], 'name' => $count['name'], 'created_at' => $count['created_at'],
             'file_id' => $fileId, 'summary' => $count['summary']]]);

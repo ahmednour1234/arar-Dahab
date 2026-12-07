@@ -29,7 +29,7 @@ class InventoryCount
     // ---------------------------------------------------------------- storage
 
     /** Create a count from live-feed events. $fileId limits the comparison ("missing") to one file. */
-    public function create(string $name, array $events, ?string $fileId = null): array
+    public function create(string $name, array $events, ?string $fileId = null, array $manual = []): array
     {
         $name = trim($name) !== '' ? mb_substr(trim($name), 0, 80) : 'جرد '.now()->format('Y-m-d H:i');
         $rows = [];
@@ -45,6 +45,7 @@ class InventoryCount
                 'extra' => $b['item']['extra'] ?? [],
                 'location' => $b['item']['location'] ?? null,
                 'locations' => $b['locations'] ?? [],
+                'manual' => self::cleanManual($manual[$ev['id'] ?? ''] ?? null),
             ];
         }
         $count = [
@@ -58,6 +59,26 @@ class InventoryCount
         file_put_contents($this->dir.'/'.$count['id'].'.json', json_encode($count, JSON_UNESCAPED_UNICODE));
 
         return $count;
+    }
+
+    /** Values typed during the count: {making_charge, note}. */
+    public static function cleanManual($m): array
+    {
+        if (! is_array($m)) {
+            return [];
+        }
+        $out = [];
+        $mc = trim(strtr((string) ($m['making_charge'] ?? ''), ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
+            '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9', '٫' => '.', ',' => '.']));
+        if ($mc !== '') {
+            $out['making_charge'] = mb_substr($mc, 0, 30);
+        }
+        $note = trim((string) ($m['note'] ?? ''));
+        if ($note !== '') {
+            $out['note'] = mb_substr($note, 0, 200);
+        }
+
+        return $out;
     }
 
     public function get(string $id): ?array
@@ -151,6 +172,7 @@ class InventoryCount
             if (! isset($by[$k])) {
                 $by[$k] = $r + ['times' => 0];
             }
+            $by[$k]['manual'] = array_merge($by[$k]['manual'] ?? [], $r['manual'] ?? []);
             $by[$k]['times']++;
         }
 
@@ -255,11 +277,21 @@ class InventoryCount
     {
         $sh->setRightToLeft(true);
         $head = ['#', 'التاريخ', 'الوقت', 'الجهاز', 'الباركود', 'اسم القطعة', 'الفئة', 'العيار', 'الوزن (جم)', 'المصنعية', 'السعر',
-            'الحالة', 'الفرع', 'تفاصيل إضافية', 'الملف', 'الصف', 'النتيجة', 'مرات المسح'];
+            'الحالة', 'الفرع', 'تفاصيل إضافية', 'الملف', 'الصف', 'النتيجة', 'مرات المسح', 'ملاحظة الجرد'];
         $sh->fromArray($head, null, 'A1');
+        $current = $this->store->combined($count['file_id'] ?? null)['records'];
         $r = 2;
         foreach ($this->uniqueRows($count) as $i => $row) {
             $f = $row['fields'];
+            // the file may have been updated since the scan (e.g. making charge added): use its current values
+            $key = InventoryParser::normalizeKey($row['barcode'] !== '' ? $row['barcode'] : $row['scanned']);
+            if ($row['status'] === 200 && count($current[$key] ?? []) === 1) {
+                $f = array_merge($f, array_filter($current[$key][0]['fields'], fn ($v) => $v !== '' && $v !== null));
+            }
+            $manual = $row['manual'] ?? [];
+            if (isset($manual['making_charge'])) {
+                $f['making_charge'] = $manual['making_charge'];
+            }
             $ts = \Illuminate\Support\Carbon::parse($row['ts'])->setTimezone(config('app.timezone'));
             $result = match ($row['status']) {
                 200 => 'موجودة', 404 => 'غير موجودة في الملف', 409 => 'باركود مكرر في الملف', default => 'خطأ',
@@ -268,21 +300,24 @@ class InventoryCount
             $sh->fromArray([$i + 1, $ts->format('Y-m-d'), $ts->format('H:i:s'), $row['device'], null,
                 $f['item_name'] ?? '', $f['category'] ?? '', $f['karat'] ?? '', null, null, null,
                 $f['status'] ?? '', $f['branch'] ?? '', $extra, $row['location']['file'] ?? '', $row['location']['row'] ?? '',
-                $result, $row['times']], null, 'A'.$r);
+                $result, $row['times'], $manual['note'] ?? ''], null, 'A'.$r);
             $sh->setCellValueExplicit('E'.$r, $row['barcode'] !== '' ? $row['barcode'] : $row['scanned'], DataType::TYPE_STRING);
             foreach (['I' => 'weight', 'J' => 'making_charge', 'K' => 'price'] as $col => $k) {
                 $v = $f[$k] ?? '';
                 is_numeric($v) ? $sh->setCellValue($col.$r, (float) $v) : $sh->setCellValueExplicit($col.$r, (string) $v, DataType::TYPE_STRING);
             }
             if ($row['status'] !== 200) {
-                $sh->getStyle("A$r:R$r")->getFont()->getColor()->setRGB('C62828');
+                $sh->getStyle("A$r:S$r")->getFont()->getColor()->setRGB('C62828');
             } elseif ($row['times'] > 1) {
-                $sh->getStyle("A$r:R$r")->getFill()->setFillType('solid')->getStartColor()->setRGB('FFF4D6');
+                $sh->getStyle("A$r:S$r")->getFill()->setFillType('solid')->getStartColor()->setRGB('FFF4D6');
+            }
+            if (isset($manual['making_charge'])) {
+                $sh->getStyle("J$r")->getFont()->setBold(true);
             }
             $r++;
         }
         $last = $r - 1;
-        $this->styleHeader($sh, 'R', $last);
+        $this->styleHeader($sh, 'S', $last);
     }
 
     private function fillSummarySheet(Worksheet $sh, array $count): void

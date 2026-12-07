@@ -131,8 +131,8 @@
       </div>
       <div class="scan-table-wrap">
         <table class="scan-table">
-          <thead><tr><th>#</th><th>الوقت</th><th>الباركود</th><th>القطعة</th><th>العيار</th><th>الوزن</th><th>السعر</th><th>النتيجة</th><th></th></tr></thead>
-          <tbody id="scanTableBody"><tr class="empty"><td colspan="9">لا توجد عمليات مسح بعد</td></tr></tbody>
+          <thead><tr><th>#</th><th>الوقت</th><th>الباركود</th><th>القطعة</th><th>العيار</th><th>الوزن</th><th>السعر</th><th>المصنعية</th><th>ملاحظة</th><th>النتيجة</th><th></th></tr></thead>
+          <tbody id="scanTableBody"><tr class="empty"><td colspan="11">لا توجد عمليات مسح بعد</td></tr></tbody>
         </table>
       </div>
 

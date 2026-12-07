@@ -965,13 +965,13 @@
   $("liveChannel").addEventListener("change", () => { live.channel = $("liveChannel").value.trim() || "main"; saveLive(); syncLiveUi(); focusInput(); });
   $("liveDevice").addEventListener("change", () => { live.device = $("liveDevice").value.trim(); saveLive(); focusInput(); });
 
-  const disp = { channel: "main", after: 0, timer: null, busy: false, wake: null, history: [], start: 0, removed: new Set() };
+  const disp = { channel: "main", after: 0, timer: null, busy: false, wake: null, history: [], start: 0, removed: new Set(), manual: {} };
   const sessKey = (ch) => "goldScanner.session." + ch;
   function loadSession(ch) {
-    try { const s = JSON.parse(load(sessKey(ch)) || "{}"); return { start: s.start || 0, removed: new Set(s.removed || []) }; }
-    catch (_) { return { start: 0, removed: new Set() }; }
+    try { const s = JSON.parse(load(sessKey(ch)) || "{}"); return { start: s.start || 0, removed: new Set(s.removed || []), manual: s.manual || {} }; }
+    catch (_) { return { start: 0, removed: new Set(), manual: {} }; }
   }
-  function saveSession() { store(sessKey(disp.channel), JSON.stringify({ start: disp.start, removed: [...disp.removed] })); }
+  function saveSession() { store(sessKey(disp.channel), JSON.stringify({ start: disp.start, removed: [...disp.removed], manual: disp.manual })); }
   function sessionRows() { return disp.history.filter((e) => e.id > disp.start && !disp.removed.has(e.id)); }
   function beep(ok) {
     try {
@@ -1006,7 +1006,11 @@
     let w = 0, n = 0;
     rows.forEach((ev) => { const f = (ev.body && ev.body.item && ev.body.item.fields) || {}; if (ev.status === 200) { n++; w += parseFloat(f.weight) || 0; } });
     $("tableSummary").textContent = rows.length ? "— " + rows.length + " مسح • " + n + " موجودة • إجمالي الوزن " + fmtNum(w.toFixed(3)) + " جم" : "";
+    // keep the cursor in a field being typed in while new scans re-draw the table
+    const act = document.activeElement;
+    const keep = act && act.dataset && act.dataset.man ? { id: act.closest("[data-ev]").dataset.ev, k: act.dataset.man, s: act.selectionStart } : null;
     $("scanTableBody").innerHTML = rows.length ? rows.slice().reverse().map((ev, i) => {
+      const m = disp.manual[ev.id] || {};
       const f = (ev.body && ev.body.item && ev.body.item.fields) || {};
       const res = ev.status === 200 ? "موجودة" : ev.status === 404 ? "غير موجودة" : ev.status === 409 ? "مكرر" : "خطأ";
       return '<tr data-ev="' + ev.id + '" class="' + (ev.status !== 200 ? "bad " : "") + (ev.id === newId ? "new" : "") + '">' +
@@ -1017,9 +1021,15 @@
         "<td>" + esc(f.karat || "") + "</td>" +
         "<td>" + (f.weight ? fmtNum(f.weight) : "") + "</td>" +
         "<td>" + (f.price ? fmtNum(f.price) : "") + "</td>" +
+        '<td><input class="man" data-man="making_charge" inputmode="decimal" dir="ltr" value="' + esc(m.making_charge || "") + '" placeholder="' + esc(f.making_charge || "—") + '"></td>' +
+        '<td><input class="man note" data-man="note" dir="auto" value="' + esc(m.note || "") + '"></td>' +
         "<td>" + res + "</td>" +
         '<td><button type="button" class="rm" data-rm="' + ev.id + '" title="حذف من الجدول" aria-label="حذف من الجدول">✕</button></td></tr>';
-    }).join("") : '<tr class="empty"><td colspan="9">لا توجد عمليات مسح بعد</td></tr>';
+    }).join("") : '<tr class="empty"><td colspan="11">لا توجد عمليات مسح بعد</td></tr>';
+    if (keep) {
+      const el = document.querySelector('#scanTableBody tr[data-ev="' + keep.id + '"] [data-man="' + keep.k + '"]');
+      if (el) { el.focus(); try { el.setSelectionRange(keep.s, keep.s); } catch (_) {} }
+    }
   }
   async function pollDisplay(first) {
     if (disp.busy) return;
@@ -1050,7 +1060,7 @@
     disp.after = 0; disp.history = [];
     disp.ready = false;
     const sess = loadSession(disp.channel);
-    disp.start = sess.start; disp.removed = sess.removed;
+    disp.start = sess.start; disp.removed = sess.removed; disp.manual = sess.manual;
     $("displayChannel").value = disp.channel;
     renderHistory();
     show("viewDisplay");
@@ -1070,7 +1080,17 @@
   $("displayOpen").addEventListener("click", () => { openDisplay(live.channel); loadFiles(); loadCounts(); });
   $("displayClose").addEventListener("click", () => show("viewScan"));
   $("displayChannel").addEventListener("change", () => openDisplay($("displayChannel").value));
+  $("scanTableBody").addEventListener("input", (e) => {
+    const k = e.target.dataset.man;
+    if (!k) return;
+    const id = e.target.closest("[data-ev]").dataset.ev;
+    const m = disp.manual[id] || (disp.manual[id] = {});
+    m[k] = e.target.value;
+    if (!m.making_charge && !m.note) delete disp.manual[id];
+    saveSession();
+  });
   $("scanTableBody").addEventListener("click", (e) => {
+    if (e.target.dataset && e.target.dataset.man) return;
     const rm = e.target.closest("[data-rm]");
     if (rm) { disp.removed.add(+rm.dataset.rm); saveSession(); renderHistory(); return; }
     const row = e.target.closest("[data-ev]");
@@ -1081,7 +1101,7 @@
   $("newSession").addEventListener("click", () => {
     if (!disp.ready) { toast("لحظة… جاري تحميل الجدول"); return; }
     if (sessionRows().length && !confirm("بدء جدول جديد؟ الجدول الحالي هيتمسح من الشاشة (احفظه Excel الأول لو محتاجه).")) return;
-    disp.start = disp.after; disp.removed = new Set(); saveSession(); renderHistory();
+    disp.start = disp.after; disp.removed = new Set(); disp.manual = {}; saveSession(); renderHistory();
     $("displayBody").innerHTML = '<div class="display-wait"><p>جدول جديد — امسح قطعة من جهاز Honeywell</p></div>';
   });
   $("exportExcel").addEventListener("click", async () => {
@@ -1159,7 +1179,8 @@
       const r = await fetch(BASE + "/api/counts", {
         method: "POST",
         headers: { "X-Access-Key": state.key, "Content-Type": "application/json", "Accept": "application/json" },
-        body: JSON.stringify({ name: $("countName").value.trim(), channel: disp.channel, ids, file_id: fileId }),
+        body: JSON.stringify({ name: $("countName").value.trim(), channel: disp.channel, ids, file_id: fileId,
+          manual: Object.fromEntries(ids.filter((id) => disp.manual[id]).map((id) => [id, disp.manual[id]])) }),
       });
       const b = await r.json().catch(() => ({}));
       if (!r.ok) return say(false, "✖ " + esc(b.detail || "تعذر الحفظ"));
