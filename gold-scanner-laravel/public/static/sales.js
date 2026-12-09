@@ -147,7 +147,7 @@
   }
   function renderStats() {
     const m = S.cur.summary;
-    const card = (cls, n, l, tab) => '<button type="button" class="stat ' + cls + '" data-tab="' + tab + '"><b>' + fmtNum(n) + "</b><span>" + l + "</span></button>";
+    const card = (cls, n, l, tab) => '<button type="button" class="sstat ' + cls + '" data-tab="' + tab + '"><b>' + fmtNum(n) + "</b><span>" + l + "</span></button>";
     $("ssStats").innerHTML =
       card("", m.pieces, "قطعة ممسوحة", "all") +
       card("ok", m.found, "موجود في الملف", "found") +
@@ -155,7 +155,7 @@
       card("bad", m.missing, "ناقص", "missing") +
       card("add", m.added, "مضاف", "added") +
       card("", m.unscanned, "في الملف ولم يُمسح", "unscanned") +
-      '<div class="stat wide"><b>' + fmtNum(m.weight_found) + ' <small>جم</small></b><span>وزن الموجود • في الملف ' + fmtNum(m.in_file) + " قطعة</span></div>";
+      '<div class="sstat wide"><b>' + fmtNum(m.weight_found) + ' <small>جم</small></b><span>وزن الموجود • في الملف ' + fmtNum(m.in_file) + " قطعة</span></div>";
     const counts = { all: m.pieces, pending: m.pending, found: m.found, missing: m.missing, added: m.added, unscanned: m.unscanned };
     document.querySelectorAll("#ssTabs .tab").forEach((t) => { t.querySelector("span").textContent = counts[t.dataset.tab]; });
   }

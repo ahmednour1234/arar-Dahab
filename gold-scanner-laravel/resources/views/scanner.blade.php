@@ -257,7 +257,7 @@
           <p class="muted small" id="ssNote"></p>
         </div>
 
-        <div class="stats" id="ssStats"></div>
+        <div class="sstats" id="ssStats"></div>
 
         <form class="card sales-scan" id="ssScanForm" autocomplete="off">
           <div class="input-wrap">
