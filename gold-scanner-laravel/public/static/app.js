@@ -70,11 +70,14 @@
   }
 
   function show(view) {
-    ["viewKey", "viewScan", "viewList", "viewDisplay", "viewCamera", "viewUpload", "viewLoading", "viewResult"].forEach((v) => ($(v).hidden = v !== view));
+    ["viewKey", "viewScan", "viewList", "viewDisplay", "viewSales", "viewCamera", "viewUpload", "viewLoading", "viewResult"].forEach((v) => ($(v).hidden = v !== view));
     if (state.view === "viewCamera" && view !== "viewCamera") stopCamera();
     if (state.view === "viewDisplay" && view !== "viewDisplay") stopDisplay();
-    document.body.classList.toggle("is-display", view === "viewDisplay");
+    document.body.classList.toggle("is-display", view === "viewDisplay" || view === "viewSales");
     state.view = view;
+    const nav = { viewScan: "scan", viewDisplay: "display", viewSales: "sales", viewList: "list", viewUpload: "upload" }[view];
+    document.querySelectorAll(".side-link[data-nav]").forEach((a) => a.classList.toggle("on", a.dataset.nav === nav));
+    if (window.GS && window.GS.onShow) window.GS.onShow(view);
     if (view === "viewScan") focusInput();
   }
 
@@ -339,9 +342,11 @@
     cam.done = true;
     if (navigator.vibrate) navigator.vibrate(80);
     stopCamera();
+    if (camTarget) { const fn = camTarget; camTarget = null; fn(String(text).trim()); return; }
     search(String(text).trim());
   }
 
+  let camTarget = null;   // another screen (sales count) can receive the camera's code
   async function openCamera() {
     $("camError").hidden = true;
     $("camHint").hidden = false;
@@ -448,8 +453,8 @@
     if (v) { try { v.pause(); } catch (_) {} v.srcObject = null; }
   }
 
-  $("cameraBtn").addEventListener("click", openCamera);
-  $("camClose").addEventListener("click", () => { stopCamera(); show("viewScan"); });
+  $("cameraBtn").addEventListener("click", () => { camTarget = null; openCamera(); });
+  $("camClose").addEventListener("click", () => { stopCamera(); if (camTarget) { camTarget = null; show("viewSales"); } else show("viewScan"); });
   document.addEventListener("visibilitychange", () => { if (document.hidden && state.view === "viewCamera") { stopCamera(); show("viewScan"); } });
 
   // ---------- Excel upload (server deployments) ----------
@@ -1363,11 +1368,44 @@
     if (btn) search(btn.dataset.code);
   });
 
+  // ---------- sidebar ----------
+  function sideToggle(open) {
+    document.body.classList.toggle("side-open", open);
+    $("sideBack").hidden = !open;
+  }
+  $("sideOpen").addEventListener("click", () => sideToggle(!document.body.classList.contains("side-open")));
+  $("sideClose").addEventListener("click", () => sideToggle(false));
+  $("sideBack").addEventListener("click", () => sideToggle(false));
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest("[data-nav]");
+    if (!a || !state.cfg || state.view === "viewKey") return;
+    e.preventDefault();
+    sideToggle(false);
+    const n = a.dataset.nav;
+    if (n === "scan") show("viewScan");
+    else if (n === "display") $("displayOpen").click();
+    else if (n === "list") $("listOpen").click();
+    else if (n === "upload") $("uploadOpen").click();
+    else if (n === "sales" && window.GS.openSales) { loadFiles().then(() => window.GS.openSales()); }
+  });
+
+  // bridge for sales.js
+  window.GS = Object.assign(window.GS || {}, {
+    $, state, api, esc, fmtNum, fmtTime, show, toast, cleanCode, downloadBlob, loadFiles, isTouch,
+    adminKey: () => sessionStorage.getItem(ADMIN_STORE) || "",
+    setAdminKey: (k) => { try { sessionStorage.setItem(ADMIN_STORE, k); } catch (_) {} },
+    liveDevice: () => live.device || "",
+    openCamera: (fn) => { camTarget = fn; openCamera(); },
+  });
+
   // ---------- boot ----------
   let pollTimer = null;
   async function startApp() {
     show("viewScan");
     $("uploadOpen").hidden = !state.cfg.upload_enabled;
+    $("sideUpload").hidden = !state.cfg.upload_enabled;
+    $("sideOpen").hidden = false;
+    document.body.classList.add("has-side");
     $("adminKey").hidden = !state.cfg.admin_required;
     await pollHealth();
     loadFiles();
@@ -1375,11 +1413,13 @@
     clearInterval(pollTimer);
     pollTimer = setInterval(pollHealth, Math.max(2, state.cfg.poll_interval_seconds || 3) * 1000);
     if (initialQuery) { search(initialQuery); initialQuery = ""; }
+    if (initialSales !== null && window.GS.openSales) { await loadFiles(); window.GS.openSales(initialSales || null); initialSales = null; }
     if (initialDisplay !== null) { openDisplay(initialDisplay || live.channel); loadCounts(); initialDisplay = null; }
   }
   // Optional ?q=BARCODE opens a lookup directly (handy for testing/bookmarks).
   let initialQuery = new URLSearchParams(location.search).get("q") || "";
   let initialDisplay = new URLSearchParams(location.search).get("display");
+  let initialSales = new URLSearchParams(location.search).get("sales");
 
   async function boot() {
     // Access key can be provided once via ?key=... (e.g. a bookmark on the scanner), then stored locally.

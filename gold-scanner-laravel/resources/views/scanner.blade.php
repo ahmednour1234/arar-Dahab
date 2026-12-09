@@ -11,6 +11,9 @@
 </head>
 <body>
   <header class="topbar">
+    <button type="button" class="icon-btn menu-btn" id="sideOpen" title="القائمة" aria-label="القائمة" hidden>
+      <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </button>
     <div class="brand">
       <svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12l4 6-10 12L2 9z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M2 9h20M9 3l3 18 3-18M6 3l3 6m9-6-3 6" fill="none" stroke="currentColor" stroke-width="1.1" opacity=".7"/></svg>
       <div>
@@ -34,6 +37,20 @@
     </div>
     </div>
   </header>
+
+  <div class="side-back" id="sideBack" hidden></div>
+  <nav class="sidebar" id="sidebar" aria-label="القائمة">
+    <div class="side-head">
+      <span>القائمة</span>
+      <button type="button" class="icon-btn side-close" id="sideClose" aria-label="إغلاق">✕</button>
+    </div>
+    <a href="#" class="side-link" data-nav="scan"><svg viewBox="0 0 24 24"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3M7 8v8M10 8v8M13 8v8M16 8v8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>المسح</a>
+    <a href="#" class="side-link" data-nav="display"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 20h8M12 16v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>شاشة العرض</a>
+    <a href="#" class="side-link" data-nav="sales"><svg viewBox="0 0 24 24"><path d="M9 4h6l1 2h3v14H5V6h3zM9 12l2 2 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>جرد المبيعات</a>
+    <a href="#" class="side-link" data-nav="list"><svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>كل الباركودات</a>
+    <a href="#" class="side-link" data-nav="upload" id="sideUpload" hidden><svg viewBox="0 0 24 24"><path d="M12 16V4m0 0-5 5m5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>ملفات Excel</a>
+    <a href="{{ url('/help') }}" class="side-link"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5V14M12 17h.01" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>شرح الاستخدام</a>
+  </nav>
 
   <div class="banner" id="banner" hidden></div>
 
@@ -113,6 +130,7 @@
           <h2>شاشة العرض</h2>
           <div class="muted small" id="displayStatus">في انتظار المسح…</div>
         </div>
+        <button type="button" class="btn gold small-btn" data-nav="sales">جرد المبيعات</button>
         <label class="display-ch">القناة <input id="displayChannel" type="text" maxlength="40" dir="auto"></label>
       </div>
       <div id="displayBody" class="display-body">
@@ -171,6 +189,111 @@
         <div id="trashList" class="list" hidden></div>
       </div>
       <button class="btn outline big" type="button" id="displayClose" style="margin-top:14px">رجوع للماسح</button>
+    </section>
+
+    <!-- Sales count (جرد مبيعات) -->
+    <section class="view sales" id="viewSales" hidden>
+      <!-- list of sessions -->
+      <div id="salesListPane">
+        <div class="page-head">
+          <div>
+            <h2>جرد المبيعات</h2>
+            <p class="muted small">كل جرد مربوط بملف Excel واحد بتاريخه. امسح القطع (بجهاز Honeywell أو الكاميرا أو الكتابة) والقطعة اللي مش في الملف تحدد هي ناقص ولا تضيفها بتفاصيلها.</p>
+          </div>
+          <button type="button" class="btn gold small-btn" id="salesNewBtn">+ جرد جديد</button>
+        </div>
+
+        <form class="card sales-form" id="salesNewForm" hidden autocomplete="off">
+          <h3>جرد مبيعات جديد</h3>
+          <label class="field">ملف Excel للمقارنة <b class="req">*</b>
+            <select id="snFile" class="select" required></select>
+          </label>
+          <div class="grid2">
+            <label class="field">تاريخ الملف <b class="req">*</b><input id="snFileDate" type="date" required></label>
+            <label class="field">تاريخ الجرد <b class="req">*</b><input id="snCountDate" type="date" required></label>
+          </div>
+          <label class="field">اسم الجرد <input id="snName" type="text" maxlength="80" dir="auto" placeholder="مثلاً: مبيعات الفرع الرئيسي"></label>
+          <label class="field">ملاحظات <input id="snNote" type="text" maxlength="300" dir="auto"></label>
+          <p class="error" id="snError" hidden></p>
+          <div class="row">
+            <button type="submit" class="btn gold">ابدأ الجرد</button>
+            <button type="button" class="btn outline" id="snCancel">إلغاء</button>
+          </div>
+        </form>
+
+        <div class="table-card">
+          <div class="table-tools">
+            <input id="salesSearch" type="search" placeholder="بحث بالاسم أو الملف…">
+            <button type="button" class="btn outline small-btn" id="salesTrashToggle">المحذوفات</button>
+          </div>
+          <div class="scan-table-wrap">
+            <table class="scan-table data-table">
+              <thead><tr><th>الجرد</th><th>الملف</th><th>تاريخ الملف</th><th>تاريخ الجرد</th><th>ممسوح</th><th>موجود</th><th>ناقص</th><th>مضاف</th><th>لم يُحدد</th><th></th></tr></thead>
+              <tbody id="salesTbody"><tr class="empty"><td colspan="10">لا توجد جرودات</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- one session -->
+      <div id="salesSessPane" hidden>
+        <div class="page-head">
+          <button type="button" class="btn outline small-btn" id="salesBack">→ كل الجرودات</button>
+          <div class="sess-actions">
+            <button type="button" class="btn outline small-btn" id="salesExcel">تنزيل Excel</button>
+            <button type="button" class="del-btn" id="salesDelete">حذف</button>
+          </div>
+        </div>
+
+        <div class="card sess-head">
+          <h2 id="ssName"></h2>
+          <div class="sess-meta">
+            <label class="field">ملف المقارنة<select id="ssFile" class="select"></select></label>
+            <label class="field">تاريخ الملف<input id="ssFileDate" type="date"></label>
+            <label class="field">تاريخ الجرد<input id="ssCountDate" type="date"></label>
+          </div>
+          <p class="muted small" id="ssNote"></p>
+        </div>
+
+        <div class="stats" id="ssStats"></div>
+
+        <form class="card sales-scan" id="ssScanForm" autocomplete="off">
+          <div class="input-wrap">
+            <input id="ssBarcode" type="text" dir="ltr" inputmode="none" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+                   maxlength="64" placeholder="امسح الباركود" aria-label="الباركود">
+            <button type="button" class="kbd-toggle" id="ssKbd" title="لوحة المفاتيح" aria-label="لوحة المفاتيح">
+              <svg viewBox="0 0 24 24"><rect x="2" y="6" width="18" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M6 10h1M10 10h1M14 10h1M7 14h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+            </button>
+          </div>
+          <div class="row">
+            <button type="submit" class="btn gold">إضافة</button>
+            <button type="button" class="btn outline" id="ssCamera">الكاميرا</button>
+          </div>
+          <div class="last-scan" id="ssLast" hidden></div>
+          <p class="muted small">جهاز Honeywell: افتح الجرد ده على الجهاز وامسح على طول — المقارنة بتتم مع الملف المختار فوق بس، وشاشة العرض بتتحدث لوحدها.</p>
+        </form>
+
+        <div class="tabs" id="ssTabs" role="tablist">
+          <button type="button" class="tab on" data-tab="all">الكل <span></span></button>
+          <button type="button" class="tab" data-tab="pending">لم يُحدد <span></span></button>
+          <button type="button" class="tab" data-tab="found">موجود <span></span></button>
+          <button type="button" class="tab" data-tab="missing">ناقص <span></span></button>
+          <button type="button" class="tab" data-tab="added">مضاف <span></span></button>
+          <button type="button" class="tab" data-tab="unscanned">في الملف ولم يُمسح <span></span></button>
+        </div>
+        <div class="table-tools"><input id="ssSearch" type="search" placeholder="بحث في الجدول…"></div>
+        <div class="scan-table-wrap">
+          <table class="scan-table data-table">
+            <thead id="ssThead"></thead>
+            <tbody id="ssTbody"></tbody>
+          </table>
+        </div>
+        <div class="pager" id="ssPager" hidden>
+          <button type="button" class="btn outline small-btn" id="ssPrev">السابق</button>
+          <span class="muted small" id="ssPgInfo"></span>
+          <button type="button" class="btn outline small-btn" id="ssNext">التالي</button>
+        </div>
+      </div>
     </section>
 
     <!-- All barcodes -->
@@ -250,9 +373,39 @@
     </section>
   </main>
 
+  <!-- Not-found piece: missing or add with details -->
+  <div class="modal-back" id="salesModal" hidden>
+    <form class="modal card" id="smForm" autocomplete="off">
+      <h3>القطعة دي مش في الملف</h3>
+      <div class="sm-code" id="smCode" dir="ltr"></div>
+      <p class="muted small" id="smFile"></p>
+      <div class="choice">
+        <label class="choice-opt"><input type="radio" name="smAction" value="missing" checked><span><b>ناقص</b><small>تتسجل كقطعة ناقصة</small></span></label>
+        <label class="choice-opt"><input type="radio" name="smAction" value="added"><span><b>إضافة</b><small>تضيفها بتفاصيلها</small></span></label>
+      </div>
+      <div id="smDetails" hidden>
+        <label class="field">اسم القطعة <b class="req">*</b><input name="item_name" type="text" maxlength="60" dir="auto"></label>
+        <div class="grid2">
+          <label class="field">الفئة<input name="category" type="text" maxlength="60" dir="auto"></label>
+          <label class="field">العيار<input name="karat" type="text" maxlength="10" inputmode="numeric"></label>
+          <label class="field">الوزن (جم)<input name="weight" type="text" inputmode="decimal" maxlength="20"></label>
+          <label class="field">المصنعية<input name="making_charge" type="text" inputmode="decimal" maxlength="20"></label>
+          <label class="field">السعر<input name="price" type="text" inputmode="decimal" maxlength="20"></label>
+        </div>
+      </div>
+      <label class="field">ملاحظة<input name="note" type="text" maxlength="200" dir="auto"></label>
+      <p class="error" id="smError" hidden></p>
+      <div class="row">
+        <button type="submit" class="btn gold">حفظ</button>
+        <button type="button" class="btn outline" id="smLater">بعدين</button>
+      </div>
+    </form>
+  </div>
+
   <footer class="foot">البيانات من آخر ملف Excel تم تحميله على الخادم</footer>
   <script>window.GS_BASE = @json(rtrim(url('/'), '/'));</script>
   <script src="{{ asset('static/vendor/zxing.min.js') }}" defer></script>
   <script src="{{ asset('static/app.js') }}?v={{ filemtime(public_path('static/app.js')) }}"></script>
+  <script src="{{ asset('static/sales.js') }}?v={{ filemtime(public_path('static/sales.js')) }}"></script>
 </body>
 </html>

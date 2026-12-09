@@ -541,6 +541,50 @@ class ScannerTest extends TestCase
         $post($before)->assertStatus(404);
     }
 
+    public function test_sales_count_requires_file_and_dates_then_scans_and_decides(): void
+    {
+        $this->app->bind(\App\Services\SalesCount::class, fn ($app) => new \App\Services\SalesCount($app->make(InventoryStore::class), $this->dir.'/sales'));
+        $fid = $this->getJson('/api/files', $this->h)->json('files.0.id');
+
+        $this->postJson('/api/sales', ['file_date' => '2026-12-01', 'count_date' => '2026-12-10'], $this->h)->assertStatus(422);
+        $this->postJson('/api/sales', ['file_id' => $fid, 'count_date' => '2026-12-10'], $this->h)->assertStatus(422);
+        $s = $this->postJson('/api/sales', ['file_id' => $fid, 'file_date' => '2026-12-01', 'count_date' => '2026-12-10', 'name' => 'مبيعات'], $this->h)
+            ->assertOk()->json('session');
+        $id = $s['id'];
+
+        $this->postJson("/api/sales/$id/scan", ['barcode' => '00123456', 'device' => 'HW1'], $this->h)->assertOk()
+            ->assertJsonPath('row.status', 'found')->assertJsonPath('repeat', false);
+        $this->postJson("/api/sales/$id/scan", ['barcode' => '00123456'], $this->h)->assertJsonPath('repeat', true)->assertJsonPath('row.times', 2);
+        $nf = $this->postJson("/api/sales/$id/scan", ['barcode' => 'NOPE-1'], $this->h)->assertJsonPath('row.status', 'pending')->json('row.rid');
+        $nf2 = $this->postJson("/api/sales/$id/scan", ['barcode' => 'NOPE-2'], $this->h)->json('row.rid');
+
+        $this->postJson("/api/sales/$id/resolve", ['rid' => $nf, 'action' => 'missing'], $this->h)->assertOk();
+        $sess = $this->postJson("/api/sales/$id/resolve", ['rid' => $nf2, 'action' => 'added',
+            'details' => ['item_name' => 'خاتم', 'weight' => '٣٫٥']], $this->h)->assertOk()->json('session');
+        $this->assertSame(1, $sess['summary']['found']);
+        $this->assertSame(1, $sess['summary']['missing']);
+        $this->assertSame(1, $sess['summary']['added']);
+        $this->assertSame(0, $sess['summary']['pending']);
+        $this->assertEquals(3.5, $sess['summary']['weight_added']);
+        $this->assertSame($sess['summary']['in_file'] - 1, count($sess['unscanned']));
+
+        // a found piece cannot be marked missing
+        $foundRid = collect($sess['rows'])->firstWhere('status', 'found')['rid'];
+        $this->postJson("/api/sales/$id/resolve", ['rid' => $foundRid, 'action' => 'missing'], $this->h)->assertStatus(422);
+
+        // polling without changes
+        $this->getJson("/api/sales/$id?since=".urlencode($sess['updated_at']), $this->h)->assertJsonPath('unchanged', true);
+
+        $r = $this->get("/api/sales/$id/excel", $this->h)->assertOk();
+        $this->assertStringContainsString('spreadsheetml', $r->headers->get('Content-Type'));
+
+        $this->deleteJson("/api/sales/$id", [], $this->h)->assertStatus(401);
+        $this->deleteJson("/api/sales/$id", [], $this->h + ['X-Admin-Key' => 'adm'])->assertOk();
+        $this->assertCount(0, $this->getJson('/api/sales', $this->h)->json('sessions'));
+        $this->assertCount(1, $this->getJson('/api/sales?trash=1', $this->h)->json('sessions'));
+        $this->postJson("/api/sales/$id/restore", [], $this->h + ['X-Admin-Key' => 'adm'])->assertOk();
+    }
+
     public function test_frontend_served(): void
     {
         $this->get('/')->assertOk()->assertSee('dir="rtl"', false)->assertSee('/static/app.js', false);
