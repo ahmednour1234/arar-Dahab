@@ -339,7 +339,9 @@ body.side-open .sidebar { transform: none; box-shadow: -12px 0 40px rgba(0,0,0,.
   body.has-side .sidebar { transform: none; top: 57px; box-shadow: none; }
   body.has-side .side-close, body.has-side .menu-btn { display: none; }
   body.has-side main, body.has-side .banner, body.has-side .foot { margin-right: 264px; }
-  body.has-side main { width: auto; }
+  body.has-side main { width: auto; max-width: none; }
+  body.has-side main > .view { max-width: 640px; margin-inline: auto; }
+  body.has-side.is-display main > .view { max-width: 1180px; }
   body.has-side .side-back { display: none; }
 }
 
@@ -432,3 +434,7 @@ input[type="date"] { color-scheme: dark; }
   .stat b { font-size: 1.15rem; }
   .page-head .btn { flex: none; }
 }
+
+/* camera + image buttons side by side */
+.scan-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.scan-btns .btn.big { font-size: 1rem; min-height: 54px; padding: 10px 8px; gap: 6px; }
