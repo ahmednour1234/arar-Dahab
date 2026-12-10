@@ -339,6 +339,19 @@
     if (t !== cam.last) { cam.last = t; cam.hits = 1; return; }
     if (++cam.hits < (weak ? 3 : 2)) return;
     text = t;
+    if (cam.continuous) {
+      // continuous mode (stock count): keep the camera open, ignore the same code for a moment
+      const now = Date.now();
+      cam.last = ""; cam.hits = 0;
+      if (cam.recent[t] && now - cam.recent[t] < 2500) return;
+      cam.recent[t] = now;
+      if (navigator.vibrate) navigator.vibrate(80);
+      cam.count++;
+      $("camLast").hidden = false;
+      $("camLast").innerHTML = "✓ <b dir=\"ltr\">" + esc(t) + "</b> — اتمسح " + cam.count;
+      if (camTarget) camTarget(t); else liveLookup(t);
+      return;
+    }
     cam.done = true;
     if (navigator.vibrate) navigator.vibrate(80);
     stopCamera();
@@ -347,10 +360,23 @@
   }
 
   let camTarget = null;   // another screen (sales count) can receive the camera's code
-  async function openCamera() {
+  // stock count with the live display on: look up in the background so the camera stays open
+  async function liveLookup(code) {
+    try {
+      const r = await api(itemUrl(code, $("scanFilter").value));
+      const it = r.body && r.body.item;
+      $("camLast").innerHTML = "<b dir=\"ltr\">" + esc(code) + "</b> — " +
+        (r.status === 200 && it ? "✓ " + esc(it.fields.item_name || "") : r.status === 404 ? "✗ مش موجودة في الملف" : "⚠ خطأ") +
+        " (" + cam.count + ")";
+    } catch (_) { $("camLast").innerHTML = "⚠ تعذر الاتصال — <b dir=\"ltr\">" + esc(code) + "</b>"; }
+  }
+  async function openCamera(continuous) {
     $("camError").hidden = true;
     $("camHint").hidden = false;
+    $("camLast").hidden = true;
     cam.done = false; cam.last = ""; cam.hits = 0;
+    cam.continuous = !!continuous; cam.recent = {}; cam.count = 0;
+    $("camClose").textContent = continuous ? "إنهاء المسح" : "إلغاء";
     show("viewCamera");
     if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       camFail("المتصفح يسمح باستخدام الكاميرا فقط عبر اتصال آمن <b dir=\"ltr\">https://</b>.<br>شغّل الخادم بشهادة HTTPS (راجع ملف README) ثم افتح الرابط بـ https.");
@@ -453,7 +479,7 @@
     if (v) { try { v.pause(); } catch (_) {} v.srcObject = null; }
   }
 
-  $("cameraBtn").addEventListener("click", () => { camTarget = null; openCamera(); });
+  $("cameraBtn").addEventListener("click", () => { camTarget = null; openCamera(live.send); });
   $("camClose").addEventListener("click", () => { stopCamera(); if (camTarget) { camTarget = null; show("viewSales"); } else show("viewScan"); });
   document.addEventListener("visibilitychange", () => { if (document.hidden && state.view === "viewCamera") { stopCamera(); show("viewScan"); } });
 
@@ -1395,7 +1421,7 @@
     adminKey: () => sessionStorage.getItem(ADMIN_STORE) || "",
     setAdminKey: (k) => { try { sessionStorage.setItem(ADMIN_STORE, k); } catch (_) {} },
     liveDevice: () => live.device || "",
-    openCamera: (fn) => { camTarget = fn; openCamera(); },
+    openCamera: (fn, continuous) => { camTarget = fn; openCamera(continuous); },
   });
 
   // ---------- boot ----------

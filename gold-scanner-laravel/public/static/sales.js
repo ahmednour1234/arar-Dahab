@@ -280,7 +280,7 @@
     if (code) enqueue(code);
     focusScan();
   });
-  $("ssCamera").addEventListener("click", () => G.openCamera((code) => { G.show("viewSales"); enqueue(code); }));
+  $("ssCamera").addEventListener("click", () => G.openCamera((code) => enqueue(code), true));
 
   // scans are sent one at a time, in order (fast Honeywell bursts are not lost)
   function enqueue(code) { S.queue.push(code); if (!S.busy) drain(); }
