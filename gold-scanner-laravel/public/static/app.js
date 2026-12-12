@@ -398,6 +398,7 @@
           video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 }, focusMode: { ideal: "continuous" } }, audio: false });
         video.srcObject = cam.stream;
         await video.play();
+        initTorch();
         const tick = async () => {
           if (cam.done || !cam.stream) return;
           try {
@@ -420,6 +421,7 @@
           video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 }, focusMode: { ideal: "continuous" } }, audio: false });
         video.srcObject = cam.stream;
         await video.play();
+        initTorch();
         const tick = () => {
           if (cam.done || !cam.stream) return;
           const vw = video.videoWidth, vh = video.videoHeight;
@@ -469,7 +471,60 @@
     }
   }
 
+  // Honeywell built-in scanner (keyboard wedge) also works while the camera screen is open
+  let wedgeBuf = "", wedgeTimer = null;
+  function wedgeFlush() {
+    clearTimeout(wedgeTimer);
+    const code = cleanCode(wedgeBuf); wedgeBuf = "";
+    if (!code || state.view !== "viewCamera") return;
+    if (cam.continuous) { cam.last = ""; cam.hits = 0; onCameraCode(code, false); onCameraCode(code, false); return; }
+    cam.done = true; stopCamera();
+    if (camTarget) { const fn = camTarget; camTarget = null; fn(code); return; }
+    search(code);
+  }
+  document.addEventListener("keydown", (e) => {
+    if (state.view !== "viewCamera" || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.key === "Enter" || e.key === "Tab") { if (wedgeBuf) { e.preventDefault(); wedgeFlush(); } return; }
+    if (e.key.length === 1) {
+      e.preventDefault();
+      wedgeBuf += e.key;
+      clearTimeout(wedgeTimer);
+      wedgeTimer = setTimeout(wedgeFlush, (state.cfg && state.cfg.scanner_idle_submit_ms) || 250);
+    }
+  });
+
+  // ---------- flashlight (torch) — Honeywell / Android Chrome ----------
+  const TORCH_STORE = "goldScanner.torch";
+  function camTrack() { return cam.stream && cam.stream.getVideoTracks()[0]; }
+  async function setTorch(on) {
+    const t = camTrack();
+    if (!t) return false;
+    try { await t.applyConstraints({ advanced: [{ torch: !!on }] }); cam.torch = !!on; }
+    catch (_) { cam.torch = false; return false; }
+    $("camTorch").classList.toggle("on", cam.torch);
+    $("camTorch").textContent = cam.torch ? "🔦 إطفاء الفلاش" : "🔦 تشغيل الفلاش";
+    return true;
+  }
+  function initTorch() {
+    const t = camTrack(), btn = $("camTorch");
+    cam.torch = false;
+    let ok = false;
+    try { ok = !!(t && t.getCapabilities && t.getCapabilities().torch); } catch (_) {}
+    btn.hidden = !ok;
+    if (!ok) return;
+    btn.textContent = "🔦 تشغيل الفلاش";
+    btn.classList.remove("on");
+    // the camera may need a moment before the torch accepts the constraint
+    if (load(TORCH_STORE) === "1") setTimeout(() => setTorch(true), 300);
+  }
+  $("camTorch").addEventListener("click", async () => {
+    const want = !cam.torch;
+    if (await setTorch(want)) store(TORCH_STORE, want ? "1" : null);
+  });
+
   function stopCamera() {
+    cam.torch = false;
+    if ($("camTorch")) $("camTorch").hidden = true;
     clearTimeout(cam.timer);
     try { if (cam.reader) cam.reader.reset(); } catch (_) {}
     cam.reader = null;

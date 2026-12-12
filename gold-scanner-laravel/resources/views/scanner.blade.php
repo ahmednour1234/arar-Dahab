@@ -328,6 +328,7 @@
         <div class="cam-frame"><span class="cam-laser"></span></div>
       </div>
       <p class="muted center small" id="camHint">وجّه الكاميرا نحو الباركود — سيتم البحث تلقائياً</p>
+      <button class="btn outline big" type="button" id="camTorch" hidden>🔦 تشغيل الفلاش</button>
       <p class="center" id="camLast" hidden style="font-size:1.1rem;margin:.4rem 0"></p>
       <p class="error" id="camError" hidden></p>
       <label class="btn outline big img-pick cam-img">
