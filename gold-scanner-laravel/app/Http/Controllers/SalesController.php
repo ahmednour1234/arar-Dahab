@@ -110,6 +110,24 @@ class SalesController extends Controller
         return response()->json(['ok' => true, 'session' => $this->full($res['session'])]);
     }
 
+    /** Body: {"file_id"} — add an update file and re-check the scanned pieces against it. */
+    public function updateFile(Request $request, string $id): JsonResponse
+    {
+        $fileId = (string) $request->input('file_id', '');
+        if (! preg_match('/^[0-9a-f]{12}$/', $fileId)) {
+            return response()->json(['detail' => 'اختار ملف التحديث'], 422);
+        }
+        $res = $this->sales->addUpdateFile($id, $fileId);
+        if (! $res) {
+            return response()->json(['detail' => 'الجرد غير موجود'], 404);
+        }
+        if (! empty($res['result']['error'])) {
+            return response()->json(['detail' => $res['result']['error']], 422);
+        }
+
+        return response()->json(['report' => $res['result'], 'session' => $this->full($res['session'])]);
+    }
+
     public function destroy(Request $request, string $id): JsonResponse
     {
         if ($deny = $this->adminDenied($request)) {

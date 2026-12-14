@@ -127,6 +127,7 @@ class SalesCount
     {
         return ['id' => $s['id'], 'name' => $s['name'], 'file_id' => $s['file_id'], 'file_name' => $s['file_name'],
             'file_exists' => isset($this->store->sourceFiles()[$s['file_id']]),
+            'update_files' => array_map(fn ($u) => $u + ['exists' => isset($this->store->sourceFiles()[$u['id']])], $s['update_files'] ?? []),
             'file_date' => $s['file_date'], 'count_date' => $s['count_date'], 'note' => $s['note'] ?? '',
             'created_at' => $s['created_at'], 'updated_at' => $s['updated_at'], 'deleted_at' => $s['deleted_at'] ?? null,
             'summary' => $this->summary($s)];
@@ -140,6 +141,89 @@ class SalesCount
         }
 
         return $this->store->combined($fileId)['records'];
+    }
+
+    /** The session's file plus its update files (an update file's row wins for the same barcode). */
+    private function recordsFor(array $s): array
+    {
+        $recs = $this->records($s['file_id']);
+        foreach ($s['update_files'] ?? [] as $u) {
+            foreach ($this->records($u['id']) as $key => $list) {
+                $recs[$key] = $list;
+            }
+        }
+
+        return $recs;
+    }
+
+    public const COMPARE_KEYS = ['item_name', 'category', 'karat', 'weight', 'price', 'making_charge', 'status'];
+
+    /**
+     * Add an update file to the session (the original file stays). Every scanned piece is re-checked
+     * against it: pieces that were not found become found, found pieces get the file's newer details.
+     */
+    public function addUpdateFile(string $id, string $fileId): ?array
+    {
+        return $this->mutate($id, function (array $s) use ($fileId) {
+            if (! isset($this->store->sourceFiles()[$fileId])) {
+                return [null, ['error' => 'الملف غير موجود']];
+            }
+            if ($fileId === $s['file_id']) {
+                return [null, ['error' => 'ده نفس ملف المقارنة الأساسي — اختار ملف التحديث']];
+            }
+            foreach ($s['update_files'] ?? [] as $u) {
+                if ($u['id'] === $fileId) {
+                    return [null, ['error' => 'ملف التحديث ده متضاف للجرد قبل كده']];
+                }
+            }
+            $name = $this->fileName($fileId);
+            $recs = $this->records($fileId);
+            $mainRecs = $this->records($s['file_id']);
+            $found = [];
+            $updated = [];
+            foreach ($s['rows'] as $i => $r) {
+                $hit = self::lookupRow($recs, $r['key']);
+                if (! $hit) {
+                    continue;
+                }
+                $row = &$s['rows'][$i];
+                if ($r['status'] !== 'found') {
+                    $found[] = ['barcode' => $r['barcode'], 'before' => $r['status'], 'fields' => $hit['fields']];
+                    $row['status'] = 'found';
+                    $row['details'] = [];
+                } else {
+                    $changes = [];
+                    foreach (self::COMPARE_KEYS as $k) {
+                        $old = trim((string) ($r['fields'][$k] ?? ''));
+                        $new = trim((string) ($hit['fields'][$k] ?? ''));
+                        if ($new !== '' && $old !== $new && ! (is_numeric($old) && is_numeric($new) && (float) $old === (float) $new)) {
+                            $changes[$k] = ['old' => $old, 'new' => $new];
+                        }
+                    }
+                    if (! $changes) {
+                        unset($row);
+
+                        continue;
+                    }
+                    $updated[] = ['barcode' => $r['barcode'], 'fields' => $hit['fields'], 'changes' => $changes];
+                }
+                $row['fields'] = $hit['fields'];
+                $row['file_row'] = $hit['row'];
+                $row['dup'] = $hit['dup'];
+                $row['source'] = $name;
+                unset($row);
+            }
+            $newItems = 0;
+            foreach ($recs as $key => $l) {
+                if (! isset($mainRecs[$key])) {
+                    $newItems++;
+                }
+            }
+            $s['update_files'][] = ['id' => $fileId, 'name' => $name, 'added_at' => now()->toIso8601String(),
+                'found' => count($found), 'updated' => count($updated), 'new_items' => $newItems];
+
+            return [$s, ['file' => $name, 'found' => $found, 'updated' => $updated, 'new_items' => $newItems, 'records' => count($recs)]];
+        });
     }
 
     private static function lookupRow(array $records, string $key): ?array
@@ -176,7 +260,7 @@ class SalesCount
                     return [$s, ['row' => $s['rows'][$i], 'repeat' => true]];
                 }
             }
-            $hit = self::lookupRow($this->records($s['file_id']), $key);
+            $hit = self::lookupRow($this->recordsFor($s), $key);
             $row = [
                 'rid' => bin2hex(random_bytes(4)),
                 'ts' => now()->toIso8601String(),
@@ -258,7 +342,7 @@ class SalesCount
             if (! empty($in['file_id']) && $in['file_id'] !== $s['file_id'] && isset($this->store->sourceFiles()[$in['file_id']])) {
                 $s['file_id'] = $in['file_id'];
                 $s['file_name'] = $this->fileName($in['file_id']);
-                $recs = $this->records($s['file_id']);
+                $recs = $this->recordsFor($s);
                 foreach ($s['rows'] as $i => $r) {
                     $hit = self::lookupRow($recs, $r['key']);
                     $s['rows'][$i]['fields'] = $hit['fields'] ?? [];
@@ -298,7 +382,7 @@ class SalesCount
             $seen[$r['key']] = true;
         }
         $out = [];
-        foreach ($this->records($s['file_id']) as $key => $list) {
+        foreach ($this->recordsFor($s) as $key => $list) {
             if (! isset($seen[$key])) {
                 foreach ($list as $rec) {
                     $out[] = ['barcode' => $rec['fields']['barcode'] ?? $key, 'fields' => $rec['fields'], 'file_row' => $rec['location']['row'] ?? null];
@@ -330,7 +414,7 @@ class SalesCount
             }
         }
         $inFile = 0;
-        foreach ($this->records($s['file_id']) as $list) {
+        foreach ($this->recordsFor($s) as $list) {
             $inFile += count($list);
         }
 

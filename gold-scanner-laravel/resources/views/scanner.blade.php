@@ -255,6 +255,10 @@
             <label class="field">تاريخ الجرد<input id="ssCountDate" type="date"></label>
           </div>
           <p class="muted small" id="ssNote"></p>
+          <div class="upd-files">
+            <button type="button" class="btn outline small-btn" id="ssUpdBtn">+ ملف تحديث</button>
+            <span class="muted small" id="ssUpdList"></span>
+          </div>
         </div>
 
         <div class="sstats" id="ssStats"></div>
@@ -404,6 +408,42 @@
         <button type="button" class="btn outline" id="smLater">بعدين</button>
       </div>
     </form>
+  </div>
+
+  <!-- Sales count: add an update file -->
+  <div class="modal-back" id="updModal" hidden>
+    <form class="modal card" id="updForm" autocomplete="off">
+      <h3>ملف تحديث للجرد</h3>
+      <p class="muted small">ملف التحديث بيتضاف جنب ملف المقارنة الأساسي ومش بيمسحه. القطع اللي ما كانتش موجودة بتتراجع عليه، والقطع الموجودة بتاخد بياناتها الجديدة، والقطع الزيادة اللي فيه بتدخل في الجرد.</p>
+      <label class="radio"><input type="radio" name="updMode" value="upload" checked> <span><b>رفع ملف جديد</b></span></label>
+      <label class="file-pick" id="updPick">
+        <input type="file" id="updInput" accept=".xls,.xlsx,.csv,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+        <span id="updName">اضغط لاختيار ملف Excel أو CSV</span>
+      </label>
+      <label class="radio"><input type="radio" name="updMode" value="existing"> <span><b>ملف مرفوع قبل كده</b></span></label>
+      <select id="updExisting" class="select" disabled></select>
+      <p class="error" id="updError" hidden></p>
+      <div class="row">
+        <button type="submit" class="btn gold" id="updGo">تحديث الجرد</button>
+        <button type="button" class="btn outline" id="updCancel">إلغاء</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Sales count: update report -->
+  <div class="modal-back" id="updReport" hidden>
+    <div class="modal card upd-report">
+      <h3>نتيجة التحديث</h3>
+      <p class="muted small" id="urFile"></p>
+      <div class="sstats" id="urStats"></div>
+      <div class="scan-table-wrap">
+        <table class="scan-table data-table">
+          <thead><tr><th>#</th><th>الباركود</th><th>القطعة</th><th>النتيجة</th><th>التغيير</th></tr></thead>
+          <tbody id="urTbody"></tbody>
+        </table>
+      </div>
+      <div class="row"><button type="button" class="btn gold" id="urClose">تمام</button></div>
+    </div>
   </div>
 
   <footer class="foot">البيانات من آخر ملف Excel تم تحميله على الخادم</footer>

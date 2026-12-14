@@ -142,6 +142,8 @@
     if (document.activeElement !== $("ssCountDate")) $("ssCountDate").value = s.count_date;
     $("ssNote").textContent = s.note || "";
     $("ssNote").hidden = !s.note;
+    const ups = s.update_files || [];
+    $("ssUpdList").innerHTML = ups.length ? "ملفات التحديث: " + ups.map((u) => "<b>" + esc(u.name) + "</b>" + (u.exists ? "" : " (محذوف)")).join("، ") : "";
     renderStats();
     renderTable();
   }
@@ -236,6 +238,87 @@
   $("ssFileDate").addEventListener("change", () => { if ($("ssFileDate").value) patch({ file_date: $("ssFileDate").value }); });
   $("ssCountDate").addEventListener("change", () => { if ($("ssCountDate").value) patch({ count_date: $("ssCountDate").value }); });
 
+  // ---------------------------------------------------------------- update file: re-check the count against a newer file
+  const FIELD_AR = { item_name: "الاسم", category: "الفئة", karat: "العيار", weight: "الوزن", price: "السعر", making_charge: "المصنعية", status: "الحالة" };
+  function updMode() { return document.querySelector('input[name="updMode"]:checked').value; }
+  function syncUpdMode() {
+    const up = updMode() === "upload";
+    $("updPick").classList.toggle("off", !up); $("updInput").disabled = !up; $("updExisting").disabled = up;
+  }
+  document.querySelectorAll('input[name="updMode"]').forEach((r) => r.addEventListener("change", syncUpdMode));
+  $("updInput").addEventListener("change", () => {
+    const f = $("updInput").files[0];
+    $("updName").textContent = f ? f.name : "اضغط لاختيار ملف Excel أو CSV";
+    $("updPick").classList.toggle("has", !!f);
+  });
+  $("ssUpdBtn").addEventListener("click", async () => {
+    await G.loadFiles();
+    const used = [S.cur.file_id].concat((S.cur.update_files || []).map((u) => u.id));
+    const files = (G.state.files || []).filter((f) => !used.includes(f.id));
+    $("updExisting").innerHTML = files.length ? files.map((f) => '<option value="' + esc(f.id) + '">' + esc(f.name) + " — " + esc(f.records) + " قطعة</option>").join("")
+      : '<option value="">مفيش ملفات تانية مرفوعة</option>';
+    $("updInput").value = ""; $("updName").textContent = "اضغط لاختيار ملف Excel أو CSV"; $("updPick").classList.remove("has");
+    document.querySelector('input[name="updMode"][value="upload"]').checked = true; syncUpdMode();
+    $("updError").hidden = true;
+    $("updModal").hidden = false;
+  });
+  $("updCancel").addEventListener("click", () => { $("updModal").hidden = true; focusScan(); });
+  $("updForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const err = (m) => { $("updError").textContent = m; $("updError").hidden = false; };
+    $("updError").hidden = true;
+    let fileId = "";
+    const btn = $("updGo");
+    btn.disabled = true;
+    try {
+      if (updMode() === "upload") {
+        const f = $("updInput").files[0];
+        if (!f) return err("اختار ملف التحديث");
+        const k = adminKeyOrAsk(); if (k === null) return;
+        // never replace the session's own file: an update file with the same name gets a new name
+        let name = f.name;
+        const taken = (G.state.files || []).map((x) => x.name);
+        if (taken.includes(name)) name = "تحديث " + today() + " - " + name;
+        btn.textContent = "جارٍ رفع الملف…";
+        const res = await fetch(BASE + "/api/admin/upload", { method: "POST",
+          headers: Object.assign({ "X-Access-Key": G.state.key, "X-Filename": encodeURIComponent(name), "Content-Type": "application/octet-stream", Accept: "application/json" }, k ? { "X-Admin-Key": k } : {}),
+          body: f });
+        const b = await res.json().catch(() => ({}));
+        if (!res.ok) return err("لم يتم رفع الملف: " + (b.detail || ("خطأ " + res.status)));
+        if (k) G.setAdminKey(k);
+        fileId = b.file && b.file.id;
+        G.loadFiles();
+      } else {
+        fileId = $("updExisting").value;
+      }
+      if (!fileId) return err("اختار ملف التحديث");
+      btn.textContent = "جارٍ مراجعة الجرد…";
+      const r = await send("POST", "/api/sales/" + S.cur.id + "/update-file", { file_id: fileId });
+      if (r.status !== 200) return err(r.body.detail || "تعذر التحديث");
+      $("updModal").hidden = true;
+      setSession(r.body.session);
+      showReport(r.body.report);
+    } catch (_) { err("تعذر الاتصال بالخادم"); }
+    finally { btn.disabled = false; btn.textContent = "تحديث الجرد"; }
+  });
+  function showReport(rep) {
+    $("urFile").innerHTML = "ملف التحديث: <b>" + esc(rep.file) + "</b> — " + fmtNum(rep.records) + " قطعة";
+    const card = (cls, n, l) => '<div class="sstat ' + cls + '"><b>' + fmtNum(n) + "</b><span>" + l + "</span></div>";
+    $("urStats").innerHTML = card("ok", rep.found.length, "منتج لقاه (كان مش موجود)") + card("add", rep.updated.length, "منتج اتحدثت بياناته") +
+      card("", rep.new_items, "منتج زيادة في ملف التحديث");
+    const rows = rep.found.map((x) => ({ x, kind: "found" })).concat(rep.updated.map((x) => ({ x, kind: "updated" })));
+    $("urTbody").innerHTML = rows.length ? rows.map((o, i) => {
+      const x = o.x, f = x.fields || {};
+      const res = o.kind === "found" ? '<span class="pill ok">لقاه</span> <span class="muted small">(كان ' + esc(LABEL[x.before] || x.before) + ")</span>"
+        : '<span class="pill add">اتحدث</span>';
+      const ch = o.kind === "updated" ? Object.keys(x.changes).map((k) => esc(FIELD_AR[k] || k) + ": <s>" + esc(x.changes[k].old || "—") + "</s> ← <b>" + esc(x.changes[k].new) + "</b>").join("<br>") : "";
+      return '<tr class="static"><td data-l="#">' + (i + 1) + '</td><td class="bc" data-l="الباركود">' + esc(x.barcode) + '</td><td class="nm" data-l="القطعة">' + esc(f.item_name || "") +
+        '</td><td data-l="النتيجة">' + res + '</td><td data-l="التغيير">' + ch + "</td></tr>";
+    }).join("") : '<tr class="empty"><td colspan="5">ملف التحديث ما غيّرش أي قطعة ممسوحة</td></tr>';
+    $("updReport").hidden = false;
+  }
+  $("urClose").addEventListener("click", () => { $("updReport").hidden = true; focusScan(); });
+
   $("salesBack").addEventListener("click", () => { stopPoll(); try { localStorage.removeItem(LAST_STORE); } catch (_) {} openSales(null); });
   $("salesExcel").addEventListener("click", async () => {
     try { await G.downloadBlob("/api/sales/" + S.cur.id + "/excel", { headers: { "X-Access-Key": G.state.key } }, S.cur.name + ".xlsx"); }
@@ -256,7 +339,7 @@
 
   // ---------------------------------------------------------------- scanning (Honeywell wedge / keyboard / camera)
   function focusScan() {
-    if (G.state.view !== "viewSales" || $("salesSessPane").hidden || !$("salesModal").hidden) return;
+    if (G.state.view !== "viewSales" || $("salesSessPane").hidden || !$("salesModal").hidden || !$("updModal").hidden || !$("updReport").hidden) return;
     const inp = $("ssBarcode");
     inp.setAttribute("inputmode", S.manualKbd || !G.isTouch ? "text" : "none");
     inp.focus({ preventScroll: true });

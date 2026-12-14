@@ -34,6 +34,7 @@ Route::middleware('gs:key')->group(function () {
     Route::get('/sales/{id}', [SalesController::class, 'show']);
     Route::patch('/sales/{id}', [SalesController::class, 'update'])->middleware('throttle:60,1');
     Route::post('/sales/{id}/scan', [SalesController::class, 'scan'])->middleware('throttle:240,1');
+    Route::post('/sales/{id}/update-file', [SalesController::class, 'updateFile'])->middleware('throttle:30,1');
     Route::post('/sales/{id}/resolve', [SalesController::class, 'resolve'])->middleware('throttle:120,1');
     Route::get('/sales/{id}/excel', [SalesController::class, 'excel']);
     Route::delete('/sales/{id}', [SalesController::class, 'destroy']);

@@ -585,6 +585,40 @@ class ScannerTest extends TestCase
         $this->postJson("/api/sales/$id/restore", [], $this->h + ['X-Admin-Key' => 'adm'])->assertOk();
     }
 
+    public function test_sales_update_file_finds_missing_and_updates_found_without_replacing_original(): void
+    {
+        $this->app->bind(\App\Services\SalesCount::class, fn ($app) => new \App\Services\SalesCount($app->make(InventoryStore::class), $this->dir.'/sales'));
+        $fid = $this->getJson('/api/files', $this->h)->json('files.0.id');
+        $id = $this->postJson('/api/sales', ['file_id' => $fid, 'file_date' => '2026-12-01', 'count_date' => '2026-12-10'], $this->h)->json('session.id');
+        $this->postJson("/api/sales/$id/scan", ['barcode' => '00123456'], $this->h)->assertJsonPath('row.status', 'found');
+        $nf = $this->postJson("/api/sales/$id/scan", ['barcode' => 'NOPE-1'], $this->h)->json('row.rid');
+        $this->postJson("/api/sales/$id/resolve", ['rid' => $nf, 'action' => 'missing'], $this->h)->assertOk();
+        $this->postJson("/api/sales/$id/scan", ['barcode' => 'NOPE-2'], $this->h)->assertJsonPath('row.status', 'pending');
+
+        $upd = $this->dir.'/upd.xlsx';
+        $this->makeXls($upd, [['00123456', 'خاتم محدث', 21, 5, 999999, ''], ['NOPE-1', 'سلسلة', 18, 3, 100, ''], ['NEW-9', 'حلق', 21, 2, 50, '']], 'xlsx');
+        $up = $this->call('POST', '/api/admin/upload', [], [], [], $this->server(['X-Admin-Key' => 'adm', 'X-Filename' => 'تحديث.xlsx']), file_get_contents($upd))
+            ->assertOk()->json();
+        $this->assertCount(2, $up['files']);   // the original stays
+        $ufid = $up['file']['id'];
+
+        $this->postJson("/api/sales/$id/update-file", ['file_id' => $fid], $this->h)->assertStatus(422);
+        $r = $this->postJson("/api/sales/$id/update-file", ['file_id' => $ufid], $this->h)->assertOk()->json();
+        $this->assertSame(['NOPE-1'], array_column($r['report']['found'], 'barcode'));
+        $this->assertSame('missing', $r['report']['found'][0]['before']);
+        $this->assertSame(['00123456'], array_column($r['report']['updated'], 'barcode'));
+        $this->assertSame('999999', (string) $r['report']['updated'][0]['changes']['price']['new']);
+        $this->assertSame(2, $r['report']['new_items']);
+        $this->assertSame(2, $r['session']['summary']['found']);
+        $this->assertSame(1, $r['session']['summary']['pending']);
+        $this->assertSame($ufid, $r['session']['update_files'][0]['id']);
+        $this->assertContains('NEW-9', array_column($r['session']['unscanned'], 'barcode'));
+        $this->postJson("/api/sales/$id/update-file", ['file_id' => $ufid], $this->h)->assertStatus(422);
+
+        // later scans also look in the update file
+        $this->postJson("/api/sales/$id/scan", ['barcode' => 'NEW-9'], $this->h)->assertJsonPath('row.status', 'found');
+    }
+
     public function test_frontend_served(): void
     {
         $this->get('/')->assertOk()->assertSee('dir="rtl"', false)->assertSee('/static/app.js', false);

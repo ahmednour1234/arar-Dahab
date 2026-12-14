@@ -493,3 +493,13 @@ img, video, svg { max-width: 100%; }
   .cam-box { aspect-ratio: 16 / 9; max-height: 70vh; }
   .modal { max-height: 100dvh; }
 }
+
+/* sales count: update files */
+.upd-files { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+#updModal .radio { display: flex; gap: 8px; align-items: center; margin: 12px 0 6px; }
+#updModal .file-pick.off { opacity: .45; pointer-events: none; }
+#updModal .select { width: 100%; }
+.upd-report { max-width: 760px; }
+.upd-report .sstats { margin: 10px 0; }
+.upd-report .scan-table-wrap { max-height: 50dvh; overflow: auto; margin-bottom: 12px; }
+.upd-report s { color: var(--muted); }
